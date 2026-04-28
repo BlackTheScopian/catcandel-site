@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAT'S CRADLE // NEON STRINGS</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #020818;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    cursor: none;
+  }
+
+  #video {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #main-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 10;
+  }
+
+  /* CRT scanlines overlay */
+  #scanlines {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 20;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0, 0, 0, 0.08) 3px,
+      rgba(0, 0, 0, 0.08) 4px
+    );
+  }
+
+  /* CRT vignette */
+  #vignette {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 21;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center,
+      transparent 60%,
+      rgba(0, 5, 20, 0.7) 100%
+    );
+  }
+
+  #ui {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 30;
+    pointer-events: none;
+  }
+
+  #title {
+    position: absolute;
+    top: 24px; left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 8px;
+    color: rgba(0, 255, 255, 0.6);
+    text-shadow: 0 0 10px rgba(0, 255, 255, 0.4);
+    white-space: nowrap;
+  }
+
+  #status {
+    position: absolute;
+    bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: rgba(255, 255, 255, 0.3);
+    text-align: center;
+    transition: all 0.5s;
+  }
+
+  #status.active {
+    color: rgba(0, 255, 200, 0.6);
+    text-shadow: 0 0 8px rgba(0, 255, 200, 0.4);
+  }
+
+  #corner-tl, #corner-tr, #corner-bl, #corner-br {
+    position: absolute;
+    width: 20px; height: 20px;
+    opacity: 0.4;
+  }
+  #corner-tl { top: 16px; left: 16px; border-top: 1px solid cyan; border-left: 1px solid cyan; }
+  #corner-tr { top: 16px; right: 16px; border-top: 1px solid cyan; border-right: 1px solid cyan; }
+  #corner-bl { bottom: 16px; left: 16px; border-bottom: 1px solid cyan; border-left: 1px solid cyan; }
+  #corner-br { bottom: 16px; right: 16px; border-bottom: 1px solid cyan; border-right: 1px solid cyan; }
+
+  #permission-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #020818;
+  }
+
+  .perm-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    color: cyan;
+    text-shadow: 0 0 30px rgba(0,255,255,0.8), 0 0 60px rgba(0,255,255,0.4);
+    margin-bottom: 12px;
+    animation: flicker 3s infinite;
+  }
+
+  .perm-sub {
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: rgba(255,255,255,0.3);
+    margin-bottom: 48px;
+  }
+
+  .perm-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: #020818;
+    background: cyan;
+    border: none;
+    padding: 14px 40px;
+    cursor: pointer;
+    transition: all 0.2s;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  }
+  .perm-btn:hover {
+    background: #fff;
+    box-shadow: 0 0 30px cyan, 0 0 60px rgba(0,255,255,0.5);
+    transform: scale(1.05);
+  }
+
+  @keyframes flicker {
+    0%, 95%, 100% { opacity: 1; }
+    96% { opacity: 0.8; }
+    97% { opacity: 1; }
+    98% { opacity: 0.6; }
+    99% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div id="permission-screen">
+  <div class="perm-title">CAT'S CRADLE</div>
+  <div class="perm-sub">NEON STRING INTERFACE // v2.0</div>
+  <button class="perm-btn" onclick="initCamera()">INITIALIZE CAMERA</button>
+</div>
+
+<video id="video" autoplay playsinline muted></video>
+<canvas id="main-canvas"></canvas>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<div id="ui">
+  <div id="title">CAT'S CRADLE // NEON STRINGS</div>
+  <div id="status">AWAITING HAND DETECTION...</div>
+  <div id="corner-tl"></div>
+  <div id="corner-tr"></div>
+  <div id="corner-bl"></div>
+  <div id="corner-br"></div>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+const canvas = document.getElementById('main-canvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('video');
+const statusEl = document.getElementById('status');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let hands = { Left: null, Right: null };
+let particles = [];
+let prevTouchState = false;
+let frameCount = 0;
+
+// Silhouette canvas for hand masking
+const silCanvas = document.createElement('canvas');
+const silCtx = silCanvas.getContext('2d');
+
+// ─── Particle System ──────────────────────────────────────────────────────────
+class Particle {
+  constructor(x, y, color) {
+    this.x = x; this.y = y;
+    this.vx = (Math.random() - 0.5) * 12;
+    this.vy = (Math.random() - 0.5) * 12;
+    this.life = 1.0;
+    this.decay = 0.02 + Math.random() * 0.03;
+    this.size = 2 + Math.random() * 5;
+    this.color = color;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vx *= 0.93;
+    this.vy *= 0.93;
+    this.vy += 0.15;
+    this.life -= this.decay;
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life * this.life;
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = this.color;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * this.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function spawnExplosion(x, y) {
+  const colors = ['#00ffff', '#ff00ff', '#ffff00', '#ffffff', '#00ff88'];
+  for (let i = 0; i < 60; i++) {
+    particles.push(new Particle(x, y, colors[Math.floor(Math.random() * colors.length)]));
+  }
+}
+
+// ─── Landmark helpers ─────────────────────────────────────────────────────────
+const FINGERTIP_IDS = [4, 8, 12, 16, 20]; // thumb, index, middle, ring, pinky
+const KNUCKLE_IDS   = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
+
+function lmToCanvas(lm) {
+  // MediaPipe gives 0-1 coords. Video is mirrored via CSS, so mirror X too.
+  return { x: (1 - lm.x) * W, y: lm.y * H };
+}
+
+// ─── Drawing ──────────────────────────────────────────────────────────────────
+function drawGlowDot(x, y, r, color, glow) {
+  ctx.save();
+  ctx.shadowBlur = glow;
+  ctx.shadowColor = color;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright core
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLaserBeam(x1, y1, x2, y2, dist, maxDist) {
+  const t = Math.min(dist / maxDist, 1); // 0=close, 1=far
+  const thickness = 3 - t * 2.2; // thicker when close
+  const glow = 30 + t * 40;
+
+  // Color: cyan → magenta → yellow based on distance
+  let r, g, b;
+  if (t < 0.5) {
+    const s = t * 2;
+    r = Math.round(0 + 255 * s);
+    g = Math.round(255 - 255 * s);
+    b = 255;
+  } else {
+    const s = (t - 0.5) * 2;
+    r = 255;
+    g = Math.round(s * 255);
+    b = Math.round(255 - 255 * s);
+  }
+  const colorStr = `rgb(${r},${g},${b})`;
+
+  // Outer glow pass (thick, transparent)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = colorStr;
+  ctx.lineWidth = thickness + 8;
+  ctx.globalAlpha = 0.08;
+  ctx.shadowBlur = glow * 1.5;
+  ctx.shadowColor = colorStr;
+  ctx.stroke();
+  ctx.restore();
+
+  // Mid glow
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = colorStr;
+  ctx.lineWidth = thickness + 2;
+  ctx.globalAlpha = 0.3;
+  ctx.shadowBlur = glow;
+  ctx.shadowColor = colorStr;
+  ctx.stroke();
+  ctx.restore();
+
+  // Core beam
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = colorStr;
+  ctx.lineWidth = thickness;
+  ctx.globalAlpha = 0.9;
+  ctx.shadowBlur = glow * 0.5;
+  ctx.shadowColor = colorStr;
+  ctx.stroke();
+  ctx.restore();
+
+  // Bright white core line
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = Math.max(0.5, thickness * 0.3);
+  ctx.globalAlpha = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHandSilhouette(landmarks, color) {
+  // Draw filled hand shape using palm + finger bones
+  const CONNECTIONS = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],
+    [0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],
+    [5,9],[9,13],[13,17]
+  ];
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.15;
+  ctx.shadowBlur = 20;
+  ctx.shadowColor = color;
+
+  for (const [a, b] of CONNECTIONS) {
+    const pa = lmToCanvas(landmarks[a]);
+    const pb = lmToCanvas(landmarks[b]);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ─── Color per joint ──────────────────────────────────────────────────────────
+const JOINT_COLORS = [
+  '#00ffff','#00eeff','#00ddff','#00ccff',
+  '#ff00ff', // thumb tip
+  '#00ffaa','#00ffbb','#00ffcc',
+  '#ff00ff', // index tip
+  '#aaff00','#bbff00','#ccff00',
+  '#ff00ff', // middle tip
+  '#ff6600','#ff7700','#ff8800',
+  '#ff00ff', // ring tip
+  '#ffff00','#ffee00','#ffdd00',
+  '#ff00ff', // pinky tip
+];
+
+// ─── Main Render Loop ─────────────────────────────────────────────────────────
+function render() {
+  requestAnimationFrame(render);
+  frameCount++;
+
+  // Deep midnight blue background with subtle noise
+  ctx.fillStyle = '#020a1a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle atmospheric glow in center
+  const radGrad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, W*0.6);
+  radGrad.addColorStop(0, 'rgba(0, 20, 60, 0.4)');
+  radGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = radGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  const hasLeft  = !!hands.Left;
+  const hasRight = !!hands.Right;
+  const hasBoth  = hasLeft && hasRight;
+
+  // ── Draw silhouettes ──
+  if (hasLeft)  drawHandSilhouette(hands.Left,  '#00ffff');
+  if (hasRight) drawHandSilhouette(hands.Right, '#ff00ff');
+
+  // ── Strings between hands ──
+  if (hasBoth) {
+    const leftTips  = FINGERTIP_IDS.map(i => lmToCanvas(hands.Left[i]));
+    const rightTips = FINGERTIP_IDS.map(i => lmToCanvas(hands.Right[i]));
+
+    // Diagonal cross-strings for cat's cradle effect
+    for (let li = 0; li < leftTips.length; li++) {
+      for (let ri = 0; ri < rightTips.length; ri++) {
+        // Only connect matching + adjacent fingers to avoid spaghetti
+        if (Math.abs(li - ri) > 1) continue;
+        const lp = leftTips[li];
+        const rp = rightTips[ri];
+        const dx = rp.x - lp.x, dy = rp.y - lp.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        drawLaserBeam(lp.x, lp.y, rp.x, rp.y, dist, W * 1.2);
+      }
+    }
+
+    // Main palm-to-palm string
+    const lPalm = lmToCanvas(hands.Left[0]);
+    const rPalm = lmToCanvas(hands.Right[0]);
+    const dx = rPalm.x - lPalm.x, dy = rPalm.y - lPalm.y;
+    const palmDist = Math.sqrt(dx*dx + dy*dy);
+    drawLaserBeam(lPalm.x, lPalm.y, rPalm.x, rPalm.y, palmDist, W);
+
+    // ── Touch detection & explosion ──
+    const lIndex = lmToCanvas(hands.Left[8]);
+    const rIndex = lmToCanvas(hands.Right[8]);
+    const touchDist = Math.hypot(rIndex.x - lIndex.x, rIndex.y - lIndex.y);
+    const touching = touchDist < 40;
+
+    if (touching && !prevTouchState) {
+      spawnExplosion((lIndex.x + rIndex.x) / 2, (lIndex.y + rIndex.y) / 2);
+    }
+    prevTouchState = touching;
+  }
+
+  // ── Draw joint dots ──
+  const handEntries = [];
+  if (hasLeft)  handEntries.push({ lms: hands.Left,  baseColor: '#00ffff' });
+  if (hasRight) handEntries.push({ lms: hands.Right, baseColor: '#ff00ff' });
+
+  for (const { lms, baseColor } of handEntries) {
+    for (let i = 0; i < lms.length; i++) {
+      const p = lmToCanvas(lms[i]);
+      const isTip = FINGERTIP_IDS.includes(i);
+      const color = JOINT_COLORS[i] || baseColor;
+      const radius = isTip ? 7 : 4;
+      const glow   = isTip ? 25 : 14;
+      drawGlowDot(p.x, p.y, radius, color, glow);
+    }
+  }
+
+  // ── Update & draw particles ──
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.update();
+    p.draw(ctx);
+  }
+
+  // ── Status ──
+  if (hasBoth) {
+    statusEl.textContent = 'BOTH HANDS DETECTED // STRINGS ACTIVE';
+    statusEl.className = 'active';
+  } else if (hasLeft || hasRight) {
+    statusEl.textContent = (hasLeft ? 'LEFT' : 'RIGHT') + ' HAND DETECTED // AWAITING SECOND HAND...';
+    statusEl.className = 'active';
+  } else {
+    statusEl.textContent = 'AWAITING HAND DETECTION...';
+    statusEl.className = '';
+  }
+}
+
+// ─── MediaPipe Setup ──────────────────────────────────────────────────────────
+let mpHands;
+
+async function initCamera() {
+  document.getElementById('permission-screen').style.display = 'none';
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: 'user' } });
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+    video.play();
+  } catch(e) {
+    alert('Camera access denied. Please allow camera and refresh.');
+    return;
+  }
+
+  mpHands = new Hands({
+    locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+
+  mpHands.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.6
+  });
+
+  mpHands.onResults(onResults);
+
+  const camera = new Camera(video, {
+    onFrame: async () => { await mpHands.send({ image: video }); },
+    width: 1280, height: 720
+  });
+  camera.start();
+
+  render();
+}
+
+function onResults(results) {
+  // Reset hands
+  hands = { Left: null, Right: null };
+
+  if (!results.multiHandLandmarks || !results.multiHandedness) return;
+
+  for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+    const label = results.multiHandedness[i].label; // "Left" or "Right"
+    // MediaPipe's "Left" from front camera = user's right. Flip labels for natural feel.
+    const userLabel = label === 'Left' ? 'Right' : 'Left';
+    hands[userLabel] = results.multiHandLandmarks[i];
+  }
+}
+</script>
+</body>
+</html>
